@@ -1,0 +1,313 @@
+import React, { useState, useEffect, useRef } from "react";
+
+
+// AIEnglishCourse.jsx
+// Single-file React component for a landing + interactive site for an English course powered by AI.
+// Tailwind CSS utility classes are used (this file assumes Tailwind is configured in the project).
+// shadcn/ui and lucide-react are referenced for nicer components — import them in your project if desired.
+// Replace AI endpoints ("/api/ai/generate", "/api/ai/chat") with your serverless functions or API proxies to OpenAI/Azure/etc.
+
+
+export default function AIEnglishCourse() {
+const [user, setUser] = useState(null);
+const [lessons, setLessons] = useState(sampleLessons());
+const [currentLesson, setCurrentLesson] = useState(lessons[0]);
+const [chatOpen, setChatOpen] = useState(false);
+const [chatMessages, setChatMessages] = useState([
+{ from: "ai", text: "Hi! I'm your AI English tutor. Ask me anything about today's lesson." },
+]);
+const [quizState, setQuizState] = useState({ active: false, index: 0, score: 0 });
+const [recording, setRecording] = useState(false);
+const recognitionRef = useRef(null);
+
+
+useEffect(() => {
+setCurrentLesson(lessons[0]);
+}, [lessons]);
+
+
+// Basic speech recognition for pronunciation practice (Web Speech API)
+useEffect(() => {
+if (typeof window !== "undefined" && "webkitSpeechRecognition" in window) {
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const recognition = new SpeechRecognition();
+recognition.lang = "en-US";
+recognition.interimResults = true;
+recognition.onresult = (e) => {
+const transcript = Array.from(e.results)
+.map((r) => r[0])
+.map((r) => r.transcript)
+.join("");
+// append interim result as a chat message from user while recording
+setChatMessages((m) => [...m.filter((x) => x.role !== "interim"), { from: "user", text: transcript, role: "interim" }]);
+};
+recognition.onend = () => setRecording(false);
+recognitionRef.current = recognition;
+}
+}, []);
+
+
+function startRecording() {
+if (!recognitionRef.current) return alert("Speech recognition não suportado neste navegador.");
+setRecording(true);
+recognitionRef.current.start();
+}
+
+
+function stopRecording() {
+if (!recognitionRef.current) return;
+recognitionRef.current.stop();
+setRecording(false);
+}
+
+
+async function handleGenerateLesson(topic) {
+// Example: call your AI backend to generate a lesson for a topic.
+// Replace the fetch URL with your server-side endpoint that calls OpenAI or another LLM.
+try {
+const resp = await fetch("/api/ai/generate-lesson", {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({ topic }),
+});
+if (!resp.ok) throw new Error("Falha ao gerar aula");
+const json = await resp.json();
+// Assume json.lesson is { id, title, content, examples, quiz }
+setLessons((prev) => [json.lesson, ...prev]);
+setCurrentLesson(json.lesson);
+} catch (err) {
+console.error(err);
+alert("Erro ao gerar aula. Veja o console para detalhes.");
+}
+}
+
+
+async function sendChatMessage(text) {
+// Add user message then call AI endpoint
+setChatMessages((m) => [...m, { from: "user", text }]);
+try {
+const resp = await fetch("/api/ai/chat", {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({ messages: [...chatMessages, { from: "user", text }] }),
+});
+const json = await resp.json();
+setChatMessages((m) => [...m, { from: "ai", text: json.reply }]);
+} catch (err) {
+console.error(err);
+setChatMessages((m) => [...m, { from: "ai", text: "Desculpe — não consegui responder agora." }]);
+}
+}
+
+
+function startQuiz() {
+setQuizState({ active: true, index: 0, score: 0 });
+}
+
+
+function answerQuiz(answer) {
+const q = currentLesson.quiz[quizState.index];
+const correct = q.correct === answer;
+setQuizState((s) => ({ ...s, score: s.score + (correct ? 1 : 0), index: s.index + 1 }));
+if (quizState.index + 1 >= currentLesson.quiz.length) {
+// finish
+setTimeout(() => setQuizState({ active: false, index: 0, score: 0 }), 400);
+alert(Quiz finalizado — pontuação: ${quizState.score + (correct ? 1 : 0)} / ${currentLesson.quiz.length});
+}
+}
+
+
+return (
+
+
+
+
+
+
+AI English — Curso de Inglês com IA
+
+
+<button className="px-4 py-2 rounded-md bg-indigo-600 text-white" onClick={() => setChatOpen((v) => !v)}>
+Tutor IA
+
+
+Aulas
+
+
+Quiz
+
+
+
+
+
+
+
+
+  <main className="max-w-6xl mx-auto px-6 py-12 grid gap-12 lg:grid-cols-3">
+    <section className="lg:col-span-2">
+      <div className="p-8 bg-white rounded-2xl shadow">
+        <h2 className="text-3xl font-bold mb-3">Aprenda inglês com um tutor alimentado por IA</h2>
+        <p className="text-slate-600 mb-6">Aulas dinâmicas, prática de fala por reconhecimento de voz, quizzes automáticos e feedback em tempo real.</p>
+        <div className="grid md:grid-cols-2 gap-4">
+          <div>
+            <h3 className="font-semibold">Aulas geradas por tópico</h3>
+            <p className="text-sm text-slate-500 mb-2">Peça uma aula sobre qualquer tópico e nossa IA cria conteúdo com exemplos e exercícios.</p>
+            <div className="flex gap-2">
+              <input id="topicInput" placeholder="e.g. travel vocabulary" className="px-3 py-2 border rounded-md flex-1" />
+              <button className="px-4 py-2 bg-green-600 text-white rounded-md" onClick={() => {
+                const topic = document.getElementById('topicInput')?.value || 'travel';
+                handleGenerateLesson(topic);
+              }}>
+                Gerar
+              </button>
+            </div>
+          </div>
+          <div>
+            <h3 className="font-semibold">Prática de pronúncia</h3>
+            <p className="text-sm text-slate-500 mb-2">Clique em iniciar e fale. A IA analisa fluidez e pronúncia.</p>
+            <div className="flex gap-2">
+              <button className="px-4 py-2 border rounded-md" onClick={startRecording} disabled={recording}>
+                Iniciar
+              </button>
+              <button className="px-4 py-2 border rounded-md" onClick={stopRecording} disabled={!recording}>
+                Parar
+              </button>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">Status: {recording ? 'Gravando...' : 'Pronto'}</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="lessons" className="mt-8 p-6 bg-white rounded-2xl shadow">
+        <h3 className="text-xl font-bold mb-4">Aulas</h3>
+        <div className="grid md:grid-cols-2 gap-4">
+          {lessons.map((lesson) => (
+            <article key={lesson.id} className="border rounded-md p-4">
+              <h4 className="font-semibold">{lesson.title}</h4>
+              <p className="text-sm text-slate-600">{lesson.description}</p>
+              <div className="mt-3 flex gap-2">
+                <button className="px-3 py-1 rounded border" onClick={() => setCurrentLesson(lesson)}>Abrir</button>
+                <button className="px-3 py-1 rounded border" onClick={() => { setLessons((s) => s.filter((l) => l.id !== lesson.id)); if (currentLesson.id === lesson.id) setCurrentLesson(lessons[0] || null); }}>Remover</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-8 p-6 bg-white rounded-2xl shadow">
+        <h3 className="text-xl font-bold mb-4">Aula atual — {currentLesson.title}</h3>
+        <div className="prose max-w-none">
+          <div dangerouslySetInnerHTML={{ __html: currentLesson.content }} />
+        </div>
+        <div className="mt-4 flex gap-2">
+          <button className="px-4 py-2 bg-indigo-600 text-white rounded-md" onClick={() => startQuiz()}>Começar Quiz</button>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <div className="p-6 bg-white rounded-2xl shadow sticky top-6">
+        <h4 className="font-semibold">Tutor IA</h4>
+        <p className="text-sm text-slate-500 mb-3">Converse com sua IA para explicações, correções e prática</p>
+        <div className="space-y-3">
+          <ChatBox messages={chatMessages} onSend={sendChatMessage} />
+          <div className="mt-2 text-xs text-slate-400">Dica: pergunte por 'correção de escrita' para receber versões corrigidas do texto.</div>
+        </div>
+      </div>
+
+      <div className="mt-6 p-6 bg-white rounded-2xl shadow">
+        <h4 className="font-semibold">Seu progresso</h4>
+        <p className="text-sm text-slate-500">Acompanhe pontuações, tempo de estudo e recomendações personalizadas.</p>
+        <div className="mt-4">
+          <div className="text-sm">Aulas concluídas: <strong>{lessons.length}</strong></div>
+          <div className="text-sm mt-2">Próxima recomendação: <strong>Praticar 'present perfect'</strong></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer className="bg-white mt-12 py-8">
+    <div className="max-w-6xl mx-auto px-6 text-center text-sm text-slate-500">© {new Date().getFullYear()} AI English — criado com ❤️</div>
+  </footer>
+
+  {/* Quiz modal (simple) */}
+  {quizState.active && (
+    <div id="quiz" className="fixed inset-0 bg-black/40 flex items-center justify-center p-6">
+      <div className="bg-white rounded-2xl p-6 w-full max-w-xl">
+        <h3 className="font-bold">Quiz — {currentLesson.title}</h3>
+        <div className="mt-4">
+          <div className="text-sm text-slate-600">Pergunta {quizState.index + 1} / {currentLesson.quiz.length}</div>
+          <div className="mt-3 font-semibold">{currentLesson.quiz[quizState.index].q}</div>
+          <div className="mt-3 grid gap-2">
+            {currentLesson.quiz[quizState.index].opts.map((o) => (
+              <button key={o} className="px-3 py-2 border rounded-md text-left" onClick={() => answerQuiz(o)}>{o}</button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end">
+          <button className="px-4 py-2 border rounded-md" onClick={() => setQuizState({ active: false, index: 0, score: 0 })}>Fechar</button>
+        </div>
+      </div>
+    </div>
+  )}
+</div>
+
+
+
+);
+}
+
+
+function ChatBox({ messages, onSend }) {
+const [text, setText] = useState("");
+return (
+
+
+
+
+{messages.map((m, i) => (
+<div key={i} className={p-2 rounded ${m.from === 'ai' ? 'bg-slate-100 text-slate-900' : 'bg-indigo-50 text-indigo-900'}}>
+
+{m.text}
+
+
+
+))}
+
+
+<form onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; onSend(text); setText(''); }} className="flex gap-2">
+<input className="flex-1 px-3 py-2 border rounded-md" value={text} onChange={(e) => setText(e.target.value)} placeholder="Pergunte algo ao tutor..." />
+Enviar
+
+
+
+);
+}
+
+
+
+function sampleLessons() {
+return [
+{
+id: 'lesson-1',
+title: 'Present Simple — usos básicos',
+description: 'Como e quando usar o present simple em frases afirmativas, negativas e interrogativas.',
+content: <h4>Present Simple</h4> <p>Usamos o present simple para falar de hábitos, rotinas e verdades universais.</p> <ul> <li>I work every day. (Eu trabalho todo dia.)</li> <li>He doesn't like coffee. (Ele não gosta de café.)</li> <li>Do you study English? (Você estuda inglês?)</li> </ul>,
+quiz: [
+{ q: 'She ___ to school every day.', opts: ['go', 'goes', 'going'], correct: 'goes' },
+{ q: 'My friends ___ coffee.', opts: ['do not like', "doesn't like", 'not likes'], correct: 'do not like' },
+],
+},
+{
+id: 'lesson-2',
+title: 'Vocabulary: Travel',
+description: 'Palavras úteis para viagens — airport, boarding pass, luggage.' ,
+content: <p>Learn words: <strong>airport</strong>, <strong>boarding pass</strong>, <strong>luggage</strong>.</p>,
+quiz: [
+{ q: 'What do you need to board a plane?', opts: ['passport', 'luggage', 'window'], correct: 'passport' },
+],
+},
+];
+}
+
+
